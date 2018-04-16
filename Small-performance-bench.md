@@ -101,4 +101,5 @@ table unflatten_mp:     0.194137 M RPS
 mp    unflatten_mp:     1.172227 M RPS
 ```
 `table` means that lua table is used as an input
+
 `mp` means that messagepack is used as an inpunt
