@@ -11,7 +11,7 @@ local ok, person = avro.create({
         { name = 'LastName',  type = 'string' },
         { name = 'Class',     type = 'string' },
         { name = 'Age',       type = 'long'   },
-        { 
+        {
             name = 'Sex',
             type = {
                 type = 'enum',
@@ -73,32 +73,30 @@ local data  = {
 
 Results debug=false
 ```
-table msgpack:          0.171237 M RPS                                                                                                                                                                         
-table validate:         0.200753 M RPS                                                                                                                                                                         
-table flatten:          0.101188 M RPS                                                                                                                                                                         
-mp    flatten:          0.293791 M RPS                                                                                                                                                                         
-table unflatten:        0.093882 M RPS                                                                                                                                                                         
-mp    unflatten:        0.169791 M RPS                                                                                                                                                                         
-table flatten_mp:       0.139154 M RPS                                                                                                                                                                         
-mp    flatten_mp:       0.967592 M RPS                                                                                                                                                                         
-table unflatten_mp:     0.192685 M RPS                                                                                                                                                                         
-mp    unflatten_mp:     1.270555 M RPS                                                                                                                                                                         
-mp    unflatten_mp 2:   1.284870 M RPS                                                                                                                                                                         
+table msgpack:          0.171237 M RPS
+table validate:         0.200753 M RPS
+table flatten:          0.101188 M RPS
+mp    flatten:          0.293791 M RPS
+table unflatten:        0.093882 M RPS
+mp    unflatten:        0.169791 M RPS
+table flatten_mp:       0.139154 M RPS
+mp    flatten_mp:       0.967592 M RPS
+table unflatten_mp:     0.192685 M RPS
+mp    unflatten_mp:     1.284870 M RPS
 ```
 Results debug=true
-```                                          
-benchmark started...                                                                                   
-table msgpack:          0.172796 M RPS             
-table validate:         0.184891 M RPS             
-table flatten:          0.100114 M RPS                                                                                                                                                                         
-mp    flatten:          0.283397 M RPS                                                                 
-table unflatten:        0.093732 M RPS             
-mp    unflatten:        0.169996 M RPS                                                                 
-table flatten_mp:       0.139913 M RPS             
-mp    flatten_mp:       0.890827 M RPS                                                                 
-table unflatten_mp:     0.194137 M RPS                                                                 
-mp    unflatten_mp:     1.139467 M RPS             
-mp    unflatten_mp 2:   1.172227 M RPS               
+```
+benchmark started...
+table msgpack:          0.172796 M RPS
+table validate:         0.184891 M RPS
+table flatten:          0.100114 M RPS
+mp    flatten:          0.283397 M RPS
+table unflatten:        0.093732 M RPS
+mp    unflatten:        0.169996 M RPS
+table flatten_mp:       0.139913 M RPS
+mp    flatten_mp:       0.890827 M RPS
+table unflatten_mp:     0.194137 M RPS
+mp    unflatten_mp:     1.172227 M RPS
 ```
 `table` means that lua table is used as an input
 `mp` means that messagepack is used as an inpunt
