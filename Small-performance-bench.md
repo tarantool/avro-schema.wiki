@@ -1,4 +1,5 @@
 Lenovo carbon x1 4gen core i7 (2+2), 16G
+It can be repeated by anyone by calling `make bench`.
 
 test case
 ```
