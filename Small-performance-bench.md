@@ -73,33 +73,23 @@ local data  = {
 }
 ```
 
-Results debug=false
+Bench results:
 ```
-table msgpack:          0.171237 M RPS
-table validate:         0.200753 M RPS
-table flatten:          0.101188 M RPS
-mp    flatten:          0.293791 M RPS
-table unflatten:        0.093882 M RPS
-mp    unflatten:        0.169791 M RPS
-table flatten_mp:       0.139154 M RPS
-mp    flatten_mp:       0.967592 M RPS
-table unflatten_mp:     0.192685 M RPS
-mp    unflatten_mp:     1.284870 M RPS
+0.136784 M RPS msgpack(lua t)
+0.163364 M RPS msgpackdecode(mp)
+0.141340 M RPS validate(lua t)
+0.081345 M RPS flatten(lua t)
+0.236103 M RPS flatten(mp)
+0.076580 M RPS unflatten(lua t)
+0.138150 M RPS unflatten(mp)
+0.114998 M RPS flatten_mp(lua t)
+0.794399 M RPS flatten_mp(mp)
+0.161607 M RPS unflatten_mp(lua t)
+1.017178 M RPS unflatten_mp(mp)
+0.758820 M RPS flatten_mp(mp)   optimizations off
+0.981680 M RPS unflatten_mp(mp) optimizations off
 ```
-Results debug=true
-```
-benchmark started...
-table msgpack:          0.172796 M RPS
-table validate:         0.184891 M RPS
-table flatten:          0.100114 M RPS
-mp    flatten:          0.283397 M RPS
-table unflatten:        0.093732 M RPS
-mp    unflatten:        0.169996 M RPS
-table flatten_mp:       0.139913 M RPS
-mp    flatten_mp:       0.890827 M RPS
-table unflatten_mp:     0.194137 M RPS
-mp    unflatten_mp:     1.172227 M RPS
-```
-`table` means that lua table is used as an input
+
+`lua t` means that lua table is used as an input
 
 `mp` means that messagepack is used as an inpunt
