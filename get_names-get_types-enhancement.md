@@ -22,7 +22,9 @@ Test schema:
     ]}
 ```
 generates result:
+
 `get_types`: `["string","string","long","string","long",null,null,"array","map","W"]`
+
 `get_names`: `["x1","x2.y1","x2.y2","x3.z1","x3.z2","x4.$type$","x4","x5","x6","x7"]`
 
 ## Add nullability feature
