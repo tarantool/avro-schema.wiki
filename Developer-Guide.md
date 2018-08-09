@@ -1,17 +1,39 @@
-## Overall Design
+# Avro internals reference
+
+1. `avro_schema.create(schema)` — take an Avro-schema, validate it, make a private copy (we call it `AST`); this copy is very close to the original schema (references are resolved, nullability marker is extracted...)
+2. `avro_schema.validate(schema_handle, data)` — relatively slow validation of the data against the schema
+3. `avro_schema.compile(schema_handle)` — compile the Avro-schema (produce `flatten`, `unflatten` ...); performed in the following stages:
+   * build an `ir` (internal representation) for the schema `AST`; this `ir` has close to the `AST` structure; main goals of this stage:
+      * convert a schema to more friendly for generating `il` format
+      * check compatibility of `from` and `to` schemas for schema evolution
+
+   * build an `il` (internal language); key points:
+      * human-readable and easy to debug (`dump_il='filenale'` option of `compile` method)
+      * just a sequence of custom opcodes written to a Lua table
+      * `il` for `flatten` and for `unflatten` is so similar, that it is mostly emitted by the same procedures
+      * the main goal is to emit JIT (long traces) and GC (heap is not used) friendly code.
+
+   * generate Lua code for the schema; key points:
+      * Lua code is just a Lua string
+      * code-generation is straight-forward: take next `il` opcode, emit corresponding code
+
+   * compilation itself: just feed Lua code to `loadstring`
+   * further optimizations are performed by very efficient LuaJIT itself
+
+# IL and Runtime Overall Design
 
 Data transformation like `flatten` is a 3-step process:
-  1. *preprocessing* — MsgPack input converted to another format easily digestible by Lua code;
-  2. *transformation* – performed by generated Lua code;
-  3. *post processing* — the inverse of step #1.
 
-Pre- and post processing are performed by a library written in C. Generated Lua code JIT-s well.
+0. [preparation](#preparation) — if Lua object is passed, convert it to a MsgPack;
+1. [preprocessing](#pre-processing) — MsgPack input converted to another format easily digestible by Lua code;
+2. [transformation](#transformation) — performed by generated Lua code;
+3. [postprocessing](#post-processing) — the inverse of step #1.
 
-[![flatten-benchmark](https://gist.githack.com/anonymous/75d93b0649c2104deb4608ca5765b1f6/raw/39c30d8b7990ddde97318663882a6f008500c59d/g.svg)](https://gist.githack.com/anonymous/75d93b0649c2104deb4608ca5765b1f6/raw/39c30d8b7990ddde97318663882a6f008500c59d/g.svg)
+## Preparation
+A Lua input is converted to MsgPack because other stages are adapted to work well with this format.
+Conversion from Lua to Msgpack works slower than flatten itself ([benchmarks](https://github.com/tarantool/avro-schema/wiki/Small-performance-bench)). Try pass a data in MsgPack format if possible.
 
-Profiling reveals that pre- and post processing together are responsible for <30% of the execution time. Some 60% were spent executing JIT-ed Lua code. No garbage produced — no GC. Less than 1% was spent in the interpretor. For convenience, the resulting MsgPack is returned as a Lua string. Remarkably, 10% were spent in `lj_str_new` converting raw memory buffer to string.
-
-## Preprocessing
+## Pre-processing
 MsgPack is challenging because of the variable length encoding. For instance, an integer takes 1-3-5 or 9 bytes, depending on the value's range. Parsing it in Lua is a bad idea because a tracing JIT compiler performs poorly when the code uses (unbiased) conditions a lot. Preprocessing turns MsgPack into equivalent fixed length data representation, defined as follows:
   * Data is a list of items.
   * An item is a *&lt;Type, Value&gt;* tuple.
@@ -35,7 +57,7 @@ struct Value {
   * Array/Map item stores the number of elements (`xlen`). Actual elements follow in subsequent items.
   * To skip map/array contents, add `xoff` to the current position.
 
-Example. `{"Foo": 42, "Bar": "Hello", "Junk": [1, 2, 3, 4, 5, 6, 7]}` encodes as:
+Example. `{"Foo": 42, "Bar": "Hello", "Junk": [1, 2, 3, 4, 5, 6, 7]}` encodes to this custom format as:
 
 ```
 00000 MAP       3 ->00014
@@ -57,17 +79,21 @@ Example. `{"Foo": 42, "Bar": "Hello", "Junk": [1, 2, 3, 4, 5, 6, 7]}` encodes as
 
 Note: item numbers (left column) and indentation were added for presentation only. `00000 MAP 3 ->00014` reads as ‘item #0: a `Map`, size 3, in order to skip the contents, jump to item #14.’
 
-Implementation detail: a *Type* takes 1 byte while a *Value* takes 8 and requires a 8 byte alignment. To save memory, *Type*-s and *Value*-s are stored separately in 2 parallel arrays.
+Implementation detail: a *Type* takes 1 byte while a *Value* takes 8 and requires a 8-byte alignment. To save memory, *Type*-s and *Value*-s are stored separately in 2 parallel arrays.
 
-## Post Processing
+Pre- and post-processing are performed by a library written in C. Generated Lua code JIT-s well.
 
-Post processing consumes the same inflated MsgPack representation as produced during preprocessing, with a few differences/extensions:
+## Post-processing
+
+Post-processing consumes the same inflated MsgPack representation as produced during preprocessing, with a few differences/extensions:
 
   * Arrays/Maps may have invalid `xoff`.
   * 3 additional pseudo-types are recognised: `CString` (18), `CBin` (19) and `Copy` (20).
   * `CString`/`CBin` are like `String`/`Bin` but refer to BANK2 (installed by transformation program; stores constants).
   * `Copy` inserts a blob verbatim into the output buffer.
   * If `String`/`Bin`/`CString`/`CBin` or `Copy` has `xoff == 0xffffffff` the *pointer* to the data is in the next item.
+
+This stage produces MsgPack object, which then converted to Lua type for `flatten` or `unflatten` methods. In case the MsgPack object is enough, use `flatten_msgpack` and `unflatten_msgpack` for a higher performance.
 
 ## Transformation
 
@@ -85,7 +111,7 @@ A program uses integer variables to track input/output positions.
 
 `Map`-s are unordered so a `flatten` program MUST be prepared to receive fields in any order. The program defines N variables to remember each field's position in the input.
 
-`Unflatten` program may need fewer variables since expressions like `in + <offset>` may fetch adjacent primitive fields.
+# Implementation details
 
 ## Validation Errors
 
@@ -95,13 +121,14 @@ Producing a helpful message on validation failure is an important feature. Some 
 
 Lua code is generated from *Intermediate Language* or IL.
 
-Schema compiler turns a declarative schema IR into a conversion program in IL. Why did we need an IL?
-  * It allows to keep the compiler simple. Loose code is optimised in a separate pass over the IL.
-  * In order to produce JIT-friendly code we have to understand loops. IL captures the necessary information. If not the IL it would have to be done in the compiler.
-  * IL is significantly more readable than the generated Lua code, comes in handy when debugging the compiler.
-  * IL makes it possible to implement additional backends, like Terra/LLVM.
+Schema compiler turns a declarative schema IR into a conversion program in IL. 
 
-IL closely matches execution semantics defined earlier.
+### Why do we need an IL?
+* It allows to keep the compiler simple. Loose code is optimized in a separate pass over the IL.
+* In order to produce JIT-friendly code we have to understand loops. IL captures the necessary information. If not the IL it would have to be done in the compiler.
+* IL is significantly more readable than the generated Lua code, comes in handy when debugging the compiler.
+* IL makes it possible to implement additional backends, like Terra/LLVM.
+* IL closely matches execution semantics defined earlier.
 
 ### IL Example #1
 Consider `Point` schema below (a 2D point):
@@ -240,3 +267,54 @@ DECLFUNC    1,	$1
 Note that `Interval` is optional, hence no `ISSET` check. The function stores the default value (`1.0`) initially. If `Interval` key was passed, the value is updated. That's slightly faster than checking if the variable was set after parsing a `Map` and writing the default value conditionally.
 
 Also note how an `Array` is handled.
+
+## IL generation cycle for flatten
+The key `il` generation procedure is `compiler.lua:do_append_convert_record_flatten`.
+`il` generation is basically a generation of `il` code for `record` type and its internal fields.
+
+Here is how a general `il` code for a record looks like:
+```
+01 FIELDVARIABLES_DECLARATION
+02 STORE_DEFAULT_VALUES_FOR_FIELDS_WITH_KNOWN_OFFSET
+03 ITERATE_OVER_MAP
+04   IF FIELD_NAME == FILED_WITH_KNOWN_OFFSET
+05      CHECK_IF_FIELDVARIABLE_IS_NOT_ALREADY_SET
+06      CHECK_FIELD_TYPE
+07      CODE_TO_STORE_VALUE_AND_SET_FIELDVARIABLE
+08   IF FIELD_NAME == FIELD_WITH_UNKNOWN_OFFSET
+09      CHECK_IF_FIELDVARIABLE_IS_NOT_ALREADY_SET
+10      CHECK_FIELD_TYPE
+11      STORE_POSITION_OF_DATA_IN_IBUF_TO_FILEDVARIABLE
+12   <OTHER FIELDS>
+13 CHECK_FIELDS_WITH_KNOWN_OFSET_ARE_SET
+14 <THE NEXT CODE IS EMMITTED FOR EACH FIELD WITH UNKNOWN OFFSET>
+15 IF_FIELD_IS_FOUND (with help of FILEDVARIABLE)
+16   CODE_TO_STORE_VALUE
+17 ELSE
+18   STORE_DEFAULT_VALUE/RAISE_ERROR
+```
+
+The main point is to **split the output data into two parts**:
+1. fields with a **known** offset
+2. fields with **unknown** offset
+
+Any field which goes **after a field with unknown size** become a **field with unknown offset** (along with the field of unknown size).
+Fields with unknown offset cannot be easily flattened, because of the flat nature of the `output buffer`.
+
+During flattening, fields of a known offset are emitted straight to its position.
+Flattening of the field of unknown offset is postponed until its offset is known (all previous fields are emitted).
+
+## IL emitting modes
+Emitting mode was introduced to handle known/unknown offsets described in the previous section.
+Mode is represented as a string with some of the `cxn` letters:
+* **c** — check type
+* **x** — emit code which flattens the data ans writes it to the outpud buffer
+* **n** — push output buffer pointer forward (on size of the structure)
+
+## Performance overview
+
+[![flatten-benchmark](https://gist.githack.com/anonymous/75d93b0649c2104deb4608ca5765b1f6/raw/39c30d8b7990ddde97318663882a6f008500c59d/g.svg)](https://gist.githack.com/anonymous/75d93b0649c2104deb4608ca5765b1f6/raw/39c30d8b7990ddde97318663882a6f008500c59d/g.svg)
+
+Profiling reveals that pre- and post-processing together are responsible for <30% of the execution time. Some 60% were spent executing JIT-ed Lua code. No garbage produced — no GC. Less than 1% was spent in the interpretor. For convenience, the resulting MsgPack is returned as a Lua string. Remarkably, 10% were spent in `lj_str_new` converting raw memory buffer to string.
+
+More numbers can be found on page [Small-performance-bench](https://github.com/tarantool/avro-schema/wiki/Small-performance-bench).
