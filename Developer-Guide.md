@@ -1,7 +1,7 @@
 # Avro internals reference
 
 1. `avro_schema.create(schema)` — take an Avro-schema, validate it, make a private copy (we call it `AST`); this copy is very close to the original schema (references are resolved, nullability marker is extracted...)
-2. `avro_schema.validate(schema_handle, data)` — relatively slow validation of the data against the schema
+2. `avro_schema.validate(schema_handle, data)` — relatively slow validation of the data against the schema; copies the data, substituting default values
 3. `avro_schema.compile(schema_handle)` — compile the Avro-schema (produce `flatten`, `unflatten` ...); performed in the following stages:
    * build an `ir` (internal representation) for the schema `AST`; this `ir` has close to the `AST` structure; main goals of this stage:
       * convert a schema to more friendly for generating `il` format
@@ -308,8 +308,8 @@ Flattening of the field of unknown offset is postponed until its offset is known
 Emitting mode was introduced to handle known/unknown offsets described in the previous section.
 Mode is represented as a string with some of the `cxn` letters:
 * **c** — check type
-* **x** — emit code which flattens the data ans writes it to the outpud buffer
-* **n** — push output buffer pointer forward (on size of the structure)
+* **x** — emit code which flattens the data and writes it to the output buffer
+* **n** — push input buffer pointer (`ipv`) forward (place it right after the last processed data)
 
 ## Performance overview
 
