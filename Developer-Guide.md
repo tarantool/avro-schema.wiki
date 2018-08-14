@@ -3,7 +3,7 @@
 1. `avro_schema.create(schema)` — take an Avro-schema, validate it, make a private copy (we call it `AST`); this copy is very close to the original schema (references are resolved, nullability marker is extracted...)
 2. `avro_schema.validate(schema_handle, data)` — relatively slow validation of the data against the schema; copies the data, substituting default values
 3. `avro_schema.compile(schema_handle)` — compile the Avro-schema (produce `flatten`, `unflatten` ...); performed in the following stages:
-   * build an `ir` (internal representation) for the schema `AST`; this `ir` has close to the `AST` structure; main goals of this stage:
+   * build an `ir` (internal representation) for the schema `AST`; this `ir` is close to the `AST` structure; main goals of this stage:
       * convert a schema to more friendly for generating `il` format
       * check compatibility of `from` and `to` schemas for schema evolution
 
